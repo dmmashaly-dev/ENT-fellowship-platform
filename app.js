@@ -1,119 +1,132 @@
-(() => {
-  const cfg = window.ENT_CONFIG || {};
-  const state = {lang: cfg.DEFAULT_LANGUAGE || "ar", token:null, user:null, specialties:[], questions:[], index:0, answers:{}, currentSpecialty:null, sessionId:"", admin:false};
-  const $ = id => document.getElementById(id);
-  const sections = ["welcome","dashboard","quiz","results","admin"];
-  let bridgeFrame = null, pending = new Map(), callId = 0;
-
-  function t(ar,en){ return state.lang==="ar" ? ar : en; }
-  function show(name){ sections.forEach(id => $(id).classList.toggle("hidden", id!==name)); $("loading").classList.add("hidden"); $("errorBox").classList.add("hidden"); }
-  function loading(on){ $("loading").classList.toggle("hidden",!on); }
-  function fail(message){ $("errorBox").textContent=message; $("errorBox").classList.remove("hidden"); loading(false); }
-  function setLanguage(lang){ state.lang=lang; document.documentElement.lang=lang; document.documentElement.dir=lang==="ar"?"rtl":"ltr"; $("langBtn").textContent=lang==="ar"?"English":"العربية"; document.querySelectorAll("[data-ar]").forEach(el=>el.textContent=el.dataset[lang]); if(state.user) renderDashboard(); }
-  $("langBtn").addEventListener("click",()=>setLanguage(state.lang==="ar"?"en":"ar"));
-
-  function ensureBridge(){
-    if(bridgeFrame) return;
-    bridgeFrame=document.createElement("iframe");
-    bridgeFrame.title="Secure Apps Script bridge"; bridgeFrame.style.display="none";
-    bridgeFrame.src=cfg.API_URL+"?bridge=1";
-    document.body.appendChild(bridgeFrame);
-  }
-  window.addEventListener("message", ev=>{
-    if(ev.source!==bridgeFrame?.contentWindow || !ev.data || ev.data.channel!=="ENT_BRIDGE_RESULT") return;
-    const item=pending.get(ev.data.id); if(!item) return;
-    pending.delete(ev.data.id); ev.data.ok?item.resolve(ev.data.data):item.reject(new Error(ev.data.error||"API error"));
+(()=>{
+const cfg=window.ENT_CONFIG||{};
+const state={lang:cfg.DEFAULT_LANGUAGE||"ar",name:localStorage.getItem("ent_name")||"",specialties:[],questions:[],index:0,specialty:null,offset:0,total:0,answered:0};
+const $=id=>document.getElementById(id);
+let bridgeFrame=null,bridgeReady=false,pending=new Map(),callId=0;
+const t=(ar,en)=>state.lang==="ar"?ar:en;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(msg){const el=$("toast");el.textContent=msg;el.classList.remove("hidden");setTimeout(()=>el.classList.add("hidden"),6000);}
+function show(id){["welcome","dashboard","quiz"].forEach(x=>$(x).classList.toggle("hidden",x!==id));window.scrollTo({top:0,behavior:"smooth"});}
+function setLanguage(lang){state.lang=lang;document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";$("langBtn").textContent=lang==="ar"?"English":"العربية";document.querySelectorAll("[data-ar]").forEach(el=>el.textContent=el.dataset[lang]);$("nameInput").placeholder=t("اكتب اسمك للبدء","Enter your name to start");$("startBtn").textContent=t("ابدأ","Start");if(state.specialties.length)renderSpecialties();}
+$("langBtn").addEventListener("click",()=>setLanguage(state.lang==="ar"?"en":"ar"));
+function ensureBridge(){
+  if(bridgeFrame)return;
+  bridgeFrame=document.createElement("iframe");
+  bridgeFrame.title="Apps Script bridge";bridgeFrame.style.display="none";
+  bridgeFrame.onload=()=>{bridgeReady=true;};
+  bridgeFrame.src=cfg.API_URL+"?bridge=1";
+  document.body.appendChild(bridgeFrame);
+}
+window.addEventListener("message",ev=>{
+  if(!bridgeFrame||ev.source!==bridgeFrame.contentWindow||!ev.data)return;
+  if(ev.data.channel==="ENT_BRIDGE_READY"){bridgeReady=true;return;}
+  if(ev.data.channel!=="ENT_BRIDGE_RESULT")return;
+  const item=pending.get(ev.data.id);if(!item)return;
+  pending.delete(ev.data.id);
+  ev.data.ok?item.resolve(ev.data.data):item.reject(new Error(ev.data.error||"Server error"));
+});
+function api(action,payload={}){
+  return new Promise((resolve,reject)=>{
+    if(!cfg.API_URL||cfg.API_URL.includes("YOUR_"))return reject(new Error(t("يرجى إعداد رابط Apps Script في config.js","Configure the Apps Script URL in config.js")));
+    ensureBridge();
+    const id=++callId;pending.set(id,{resolve,reject});
+    const request={action,payload:{...payload,name:state.name}};
+    let tries=0;
+    const send=()=>{
+      if(!pending.has(id))return;
+      try{bridgeFrame.contentWindow.postMessage({channel:"ENT_BRIDGE_REQUEST",id,request},"*");}catch(e){}
+      if(++tries<6)setTimeout(send,2500);
+    };
+    send();
+    setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(new Error(t("الاتصال بطيء. تحقق من الإنترنت ثم حاول مرة أخرى.","Connection is slow. Check your internet and try again.")));}},90000);
   });
-  function api(action,payload={}){
-    return new Promise((resolve,reject)=>{
-      if(!cfg.API_URL || cfg.API_URL.includes("YOUR_")) return reject(new Error("يرجى إعداد رابط Apps Script في config.js."));
-      ensureBridge(); const id=++callId; pending.set(id,{resolve,reject});
-      const send=()=>bridgeFrame.contentWindow.postMessage({channel:"ENT_BRIDGE_REQUEST",id,request:{action,token:state.token,...payload}}, "*");
-      if(bridgeFrame.contentWindow) send(); else setTimeout(send,3000);
-      setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(new Error("انتهت مهلة الاتصال بالخادم."));}},20000);
+}
+async function loadDashboard(){
+  show("dashboard");
+  $("specialties").innerHTML="<div class='panel'>"+t("جارٍ تحميل التخصصات… قد يستغرق الاتصال الأول بضع ثوانٍ.","Loading specialties… the first connection may take a few seconds.")+"</div>";
+  $("progressSummary").innerHTML=t("جارٍ تحميل تقدمك…","Loading your progress…");
+  try{
+    const data=await api("bootstrap",{});
+    state.specialties=data.specialties||[];
+    renderSpecialties();renderProgress(data.progress);
+  }catch(e){
+    $("specialties").innerHTML="<div class='panel'>"+esc(e.message)+" <button class='ghost' onclick='location.reload()'>"+t("إعادة المحاولة","Retry")+"</button></div>";
+  }
+}
+function renderSpecialties(){
+  $("specialties").innerHTML=state.specialties.map(s=>
+    "<button class='specialty-card' data-id='"+esc(s.specialty_id)+"'><b>"+esc(state.lang==="ar"?(s.name_ar||s.name_en):(s.name_en||s.name_ar))+"</b><span>"+Number(s.question_count||0).toLocaleString()+" "+t("سؤال","questions")+"</span></button>"
+  ).join("")||("<div class='panel'>"+t("لا توجد تخصصات بعد.","No specialties yet.")+"</div>");
+  document.querySelectorAll(".specialty-card").forEach(b=>b.addEventListener("click",()=>startQuiz(b.dataset.id)));
+}
+function renderProgress(p){
+  if(!p){$("progressSummary").textContent="—";return;}
+  $("progressSummary").innerHTML="<div class='stats-row'><div><b>"+p.answered+"</b><span>"+t("تمت إجابتها","answered")+"</span></div><div><b>"+p.correct+"</b><span>"+t("صحيحة","correct")+"</span></div><div><b>"+p.accuracy+"%</b><span>"+t("الدقة","accuracy")+"</span></div></div>";
+}
+async function startQuiz(specialtyId,offset=0){
+  state.specialty=specialtyId;state.offset=offset;state.index=0;
+  show("quiz");
+  const sp=state.specialties.find(s=>s.specialty_id===specialtyId);
+  $("quizTitle").textContent=sp?(state.lang==="ar"?(sp.name_ar||sp.name_en):(sp.name_en||sp.name_ar)):specialtyId;
+  $("questionCard").innerHTML=t("جارٍ تحميل الأسئلة…","Loading questions…");
+  $("quizProgressText").textContent="";$("quizProgressBar").style.width="0%";
+  try{
+    const data=await api("getQuestions",{specialty_id:specialtyId,limit:20,offset});
+    state.questions=data.questions||[];state.total=data.total||state.questions.length;
+    if(!state.questions.length){$("questionCard").innerHTML=t("لا توجد أسئلة متاحة في هذا التخصص بعد.","No questions available in this specialty yet.");return;}
+    renderQuestion();
+  }catch(e){$("questionCard").innerHTML=esc(e.message)+" <button class='ghost' id='retryBtn'>"+t("إعادة المحاولة","Retry")+"</button>";$("retryBtn").addEventListener("click",()=>startQuiz(specialtyId,offset));}
+}
+function renderQuestion(){
+  const q=state.questions[state.index];if(!q)return;
+  const pos=state.offset+state.index+1;
+  $("quizProgressText").textContent=pos+" / "+state.total;
+  $("quizProgressBar").style.width=Math.min(100,(pos/Math.max(1,state.total))*100)+"%";
+  $("questionCard").innerHTML=
+    (q.topic?"<div class='eyebrow'>"+esc(q.topic)+"</div>":"")+
+    "<h3 style='line-height:1.7'>"+esc(q.question_text)+"</h3>"+
+    (q.image_urls&&q.image_urls.length?q.image_urls.map(u=>"<img src='"+esc(u)+"' style='max-width:100%;border-radius:12px;margin:10px 0'>").join(""):"")+
+    "<div class='options'>"+q.options.map(o=>"<button class='option-btn' data-key='"+esc(o.key)+"'><b>"+esc(o.key)+".</b> "+esc(o.text)+"</button>").join("")+"</div>"+
+    "<div id='feedback'></div>";
+  document.querySelectorAll(".option-btn").forEach(b=>b.addEventListener("click",()=>answer(q,b.dataset.key,b)));
+}
+async function answer(q,key,btn){
+  document.querySelectorAll(".option-btn").forEach(b=>b.disabled=true);
+  $("feedback").innerHTML=t("جارٍ حفظ إجابتك…","Saving your answer…");
+  try{
+    const r=await api("submitAnswer",{question_id:q.question_id,selected_option:key,session_id:state.name});
+    btn.style.borderColor=r.is_correct?"#0f766e":"#dc2626";
+    document.querySelectorAll(".option-btn").forEach(b=>{if(b.dataset.key===r.correct_option)b.style.background="#ccfbf1";});
+    const last=state.index>=state.questions.length-1;
+    const more=state.offset+state.questions.length<state.total;
+    $("feedback").innerHTML="<div class='panel' style='margin-top:14px'><b>"+(r.is_correct?t("إجابة صحيحة ✓","Correct ✓"):t("إجابة غير صحيحة","Incorrect"))+"</b>"+(r.explanation?"<p style='line-height:1.8'>"+esc(r.explanation)+"</p>":"")+
+      "<button id='nextBtn' style='padding:12px 24px;border:0;border-radius:12px;background:#0f766e;color:#fff;font:inherit;font-weight:800;cursor:pointer'>"+(last?(more?t("الدفعة التالية","Next batch"):t("إنهاء والعودة للتخصصات","Finish")):t("السؤال التالي","Next question"))+"</button></div>";
+    $("nextBtn").addEventListener("click",()=>{
+      if(!last){state.index++;renderQuestion();}
+      else if(more){startQuiz(state.specialty,state.offset+state.questions.length);}
+      else loadDashboard();
     });
+  }catch(e){
+    $("feedback").innerHTML=esc(e.message);
+    document.querySelectorAll(".option-btn").forEach(b=>b.disabled=false);
   }
-  function initGoogle(){
-    if(!window.google?.accounts?.id) return setTimeout(initGoogle,250);
-    if(!cfg.GOOGLE_CLIENT_ID || cfg.GOOGLE_CLIENT_ID.includes("YOUR_")) { fail("أضف Google OAuth Client ID في frontend/config.js قبل تسجيل الدخول."); return; }
-    google.accounts.id.initialize({client_id:cfg.GOOGLE_CLIENT_ID,callback:async r=>{
-      state.token=r.credential; loading(true);
-      try{
-        const res=await api("bootstrap");
-        state.user=res.user; state.specialties=res.specialties||[];
-        $("userChip").textContent=state.user.name||state.user.email; $("userChip").classList.remove("hidden");
-        renderDashboard(); show("dashboard");
-        if(location.hash==="#/admin") await openAdmin();
-      }catch(e){fail(e.message);}
-    }});
-    google.accounts.id.renderButton($("googleButton"),{theme:"outline",size:"large",shape:"pill",text:"signin_with",locale:state.lang});
-  }
-  function renderDashboard(){
-    $("welcomeName").textContent=t("مرحبًا، ","Welcome, ")+(state.user?.name||"");
-    $("specialties").innerHTML="";
-    state.specialties.forEach((s,i)=>{
-      const card=document.createElement("button"); card.className="specialty-card";
-      card.innerHTML=`<span class="num">SPECIALTY ${String(i+1).padStart(2,"0")}</span><h3>${esc(state.lang==="ar"?s.name_ar:s.name_en)}</h3><p>${esc(s.question_count||0)} ${t("سؤال متاح","questions available")}</p><span class="start">${t("ابدأ التدريب ←","Start practice →")}</span>`;
-      card.addEventListener("click",()=>startQuiz(s)); $("specialties").appendChild(card);
-    });
-    api("progressSummary").then(r=>{
-      $("summaryStats").innerHTML=stat(t("أسئلة تمت إجابتها","Questions attempted"),r.attempted||0)+stat(t("إجابات صحيحة","Correct answers"),r.correct||0)+stat(t("نسبة الدقة","Accuracy"),(r.accuracy||0)+"%");
-    }).catch(()=>{});
-  }
-  function stat(label,value){return `<div class="stat"><strong>${esc(value)}</strong><span>${esc(label)}</span></div>`;}
-  async function startQuiz(s){
-    loading(true); state.currentSpecialty=s; state.index=0; state.answers={}; state.sessionId=crypto.randomUUID?crypto.randomUUID():String(Date.now());
-    try{const r=await api("getQuestions",{specialtyId:s.specialty_id,limit:50});state.questions=r.questions||[];if(!state.questions.length)throw new Error(t("لا توجد أسئلة منشورة لهذا التخصص حتى الآن.","No published questions are available for this specialty yet."));show("quiz");renderQuestion();}
-    catch(e){fail(e.message);}
-  }
-  function renderQuestion(){
-    const q=state.questions[state.index]; if(!q)return;
-    $("quizSpecialty").textContent=state.lang==="ar"?state.currentSpecialty.name_ar:state.currentSpecialty.name_en;
-    $("questionCounter").textContent=t("السؤال ","Question ")+(state.index+1)+t(" من "," of ")+state.questions.length;
-    $("remaining").textContent=t("متبقي ","Remaining ")+(state.questions.length-state.index-1);
-    $("progressFill").style.width=((state.index+1)/state.questions.length*100)+"%";
-    $("questionText").textContent=q.question_text;
-    $("sourceRef").textContent=q.source_page?t("صفحة المصدر ","Source page ")+q.source_page:"";
-    $("questionImages").innerHTML=(q.image_urls||[]).map(u=>`<img src="${esc(u)}" alt="Question image" loading="lazy" onclick="window.open(this.src,'_blank')">`).join("");
-    const opts=Array.isArray(q.options)?q.options:JSON.parse(q.options_json||"[]");
-    $("options").innerHTML=opts.map((o,i)=>`<button class="option ${state.answers[q.question_id]?.selected===i?"selected":""}" data-i="${i}"><span class="letter">${String.fromCharCode(65+i)}</span><span>${esc(o)}</span></button>`).join("");
-    $("options").querySelectorAll(".option").forEach(b=>b.addEventListener("click",()=>selectAnswer(q,Number(b.dataset.i))));
-    $("feedback").classList.add("hidden"); $("prevBtn").disabled=state.index===0;
-    $("nextBtn").textContent=state.index===state.questions.length-1?t("إنهاء الجلسة","Finish session"):t("التالي","Next");
-  }
-  async function selectAnswer(q,i){
-    if(state.answers[q.question_id])return;
-    const correct=String(q.correct_option).toUpperCase()===String.fromCharCode(65+i);
-    state.answers[q.question_id]={selected:i,correct};
-    $("options").querySelectorAll(".option")[i].classList.add(correct?"correct":"wrong");
-    $("options").querySelectorAll(".option").forEach(b=>b.disabled=true);
-    const fb=$("feedback");fb.className="feedback "+(correct?"good":"bad");fb.textContent=correct?t("إجابة صحيحة","Correct answer"):t("إجابة غير صحيحة. راجع التفسير بعد الإجابة.","Incorrect answer. Review the explanation."); if(q.explanation)fb.textContent+=" "+q.explanation;
-    fb.classList.remove("hidden");
-    try{await api("submitAnswer",{questionId:q.question_id,selectedOption:String.fromCharCode(65+i),sessionId:state.sessionId});}catch(e){fail(t("تعذر حفظ الإجابة: ","Could not save answer: ")+e.message);}
-  }
-  $("prevBtn").addEventListener("click",()=>{if(state.index>0){state.index--;renderQuestion();}});
-  $("nextBtn").addEventListener("click",()=>{if(state.index<state.questions.length-1){state.index++;renderQuestion();}else finishQuiz();});
-  async function finishQuiz(){
-    const vals=Object.values(state.answers), correct=vals.filter(x=>x.correct).length, attempted=vals.length, score=attempted?Math.round(correct/attempted*100):0;
-    $("scoreValue").textContent=score+"%";$("scoreRing").style.setProperty("--score",score+"%");
-    $("scoreCaption").textContent=t("أجبت عن ","You answered ")+attempted+t(" سؤالًا، منها "," questions, including ")+correct+t(" إجابة صحيحة."," correct answers.");
-    const wrong=state.questions.filter(q=>state.answers[q.question_id]&&!state.answers[q.question_id].correct);
-    const topicCounts={}; wrong.forEach(q=>{const topic=q.topic||t("موضوع غير مصنف","Unclassified topic");topicCounts[topic]=(topicCounts[topic]||0)+1;});
-    const topics=Object.entries(topicCounts).sort((a,b)=>b[1]-a[1]);
-    $("weakAreas").innerHTML=`<h3>${t("الأجزاء التي تحتاج إلى تركيز","Areas to focus on")}</h3><p>${wrong.length?t("هذه الموضوعات تحتوي على إجابات خاطئة في جلستك:","These topics contain incorrect answers in this session:"):t("رائع، لم تسجل أخطاء في هذه الجلسة.","Great, no incorrect answers in this session.")}</p>`+(topics.length?topics.map(([name,count])=>`<div class="focus-row"><b>${esc(name)}</b><span>${count} ${t("أخطاء","incorrect")}</span></div>`).join(""):"");
-    $("wrongAnswers").innerHTML=`<h3>${t("الأسئلة التي تحتاج إلى مراجعة","Questions to review")}</h3>`+(wrong.length?wrong.map(q=>`<p>• ${esc(q.question_text.slice(0,180))}</p>`).join(""):`<p>${t("لا توجد أخطاء.","No incorrect answers.")}</p>`);
-    show("results");
-  }
-  $("backBtn").addEventListener("click",()=>{show("dashboard");renderDashboard();});
-  $("homeBtn").addEventListener("click",()=>{show("dashboard");renderDashboard();});
-  async function openAdmin(){
-    loading(true);
-    try{const r=await api("adminStats");$("adminStats").innerHTML=stat(t("إجمالي المستخدمين","Total users"),r.users)+stat(t("مستخدمون نشطون","Active users"),r.active)+stat(t("إجمالي الإجابات","Total answers"),r.answers);
-      $("adminTable").innerHTML=`<table><thead><tr><th>${t("البريد الإلكتروني","Email")}</th><th>${t("الاسم","Name")}</th><th>${t("الإجابات","Answers")}</th><th>${t("الصحيحة","Correct")}</th><th>${t("آخر نشاط","Last activity")}</th></tr></thead><tbody>${(r.students||[]).map(s=>`<tr><td>${esc(s.email)}</td><td>${esc(s.name)}</td><td>${s.attempted}</td><td>${s.correct}</td><td>${esc(s.last_activity||"")}</td></tr>`).join("")}</tbody></table>`;
-      show("admin");
-    }catch(e){show("dashboard");fail(t("لا تملك صلاحية الوصول إلى لوحة المتابعة: ","No permission to access admin dashboard: ")+e.message);}
-  }
-  function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-  window.addEventListener("hashchange",()=>{if(location.hash==="#/admin"&&state.token)openAdmin();else if(location.hash!=="#/admin"&&state.user)show("dashboard");});
-  show("welcome"); initGoogle();
+}
+$("backBtn").addEventListener("click",loadDashboard);
+$("nameForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const name=$("nameInput").value.trim();
+  if(name.length<2){toast(t("من فضلك اكتب اسمك.","Please enter your name."));return;}
+  state.name=name;localStorage.setItem("ent_name",name);
+  enterApp();
+});
+$("logoutBtn").addEventListener("click",()=>{localStorage.removeItem("ent_name");state.name="";$("userChip").classList.add("hidden");$("logoutBtn").classList.add("hidden");show("welcome");});
+function enterApp(){
+  $("userChip").textContent=state.name;
+  $("userChip").classList.remove("hidden");
+  $("logoutBtn").classList.remove("hidden");
+  ensureBridge();
+  loadDashboard();
+}
+setLanguage(state.lang);
+if(state.name){$("nameInput").value=state.name;enterApp();}else{ensureBridge();show("welcome");}
 })();
