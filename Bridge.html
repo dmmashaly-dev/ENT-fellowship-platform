@@ -1,0 +1,12 @@
+<!doctype html><html><head><base target="_top"></head><body><script>
+const ALLOWED_PARENT_ORIGIN = "%%ALLOWED_PARENT_ORIGIN%%";
+window.addEventListener("message", function(event) {
+  if (event.origin !== ALLOWED_PARENT_ORIGIN) return;
+  const msg = event.data;
+  if (!msg || msg.channel !== "ENT_BRIDGE_REQUEST" || !msg.request) return;
+  google.script.run
+    .withSuccessHandler(data => parent.postMessage({channel:"ENT_BRIDGE_RESULT",id:msg.id,ok:true,data:data}, ALLOWED_PARENT_ORIGIN))
+    .withFailureHandler(err => parent.postMessage({channel:"ENT_BRIDGE_RESULT",id:msg.id,ok:false,error:String(err && err.message || err)}, ALLOWED_PARENT_ORIGIN))
+    .api(msg.request);
+});
+</script></body></html>
