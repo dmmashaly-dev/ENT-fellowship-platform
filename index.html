@@ -1,47 +1,113 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#102a43">
-<title>منصة زمالة الأنف والأذن والحنجرة</title>
+<meta name="theme-color" content="#071d3a">
+<title>ENT Fellowship Platform</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261225b">
+<link rel="stylesheet" href="style.css?v=20261225redesign1">
 <script src="config.js?v=20261225bc"></script>
 </head>
 <body>
 <header class="topbar">
-<a class="brand" href="#/"><span class="brand-mark">ENT</span><span><b data-ar="منصة زمالة الأنف والأذن والحنجرة" data-en="ENT Fellowship Platform">منصة زمالة الأنف والأذن والحنجرة</b><small>ENT FELLOWSHIP</small></span></a>
-<div class="top-actions"><button id="langBtn" class="ghost">English</button><span id="userChip" class="user-chip hidden"></span><button id="logoutBtn" class="ghost hidden" data-ar="تغيير الاسم" data-en="Change name">تغيير الاسم</button></div>
+  <a class="brand" href="#home"><span class="brand-icon">👂</span><span><strong>ENT Fellowship</strong><small>Platform</small></span></a>
+  <nav class="mainnav">
+    <a href="#home" class="active">Home</a>
+    <a href="#specialties">Question Bank</a>
+    <a href="#specialties">Practice Exam</a>
+    <a href="#performance">Performance</a>
+    <a href="#resources">Resources</a>
+  </nav>
+  <div class="header-actions">
+    <span id="userChip" class="user-chip hidden"></span>
+    <button id="saveExitBtn" class="btn btn-outline-light hidden" type="button">💾 حفظ وخروج</button>
+  </div>
 </header>
-<main id="app" class="container">
-<section id="welcome" class="hero">
-<div class="hero-copy">
-<span class="eyebrow">ENT FELLOWSHIP • QUESTION BANK</span>
-<h1 data-ar="تدرّب بذكاء، واستعد بثقة." data-en="Practice smarter. Prepare with confidence.">تدرّب بذكاء، واستعد بثقة.</h1>
-<p data-ar="بنك أسئلة منظم حسب التخصص، مع متابعة تقدمك وتحليل الموضوعات التي تحتاج إلى مراجعة." data-en="A specialty-organized question bank with progress tracking and review insights.">بنك أسئلة منظم حسب التخصص، مع متابعة تقدمك وتحليل الموضوعات التي تحتاج إلى مراجعة.</p>
-<form id="nameForm" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
-<input id="nameInput" type="text" autocomplete="name" maxlength="80" placeholder="اكتب اسمك للبدء" style="flex:1;min-width:220px;padding:14px 16px;border:1px solid #cbd5e1;border-radius:12px;font:inherit;font-size:17px">
-<button id="startBtn" type="submit" style="padding:14px 28px;border:0;border-radius:12px;background:#0f766e;color:#fff;font:inherit;font-weight:800;cursor:pointer">ابدأ</button>
-</form>
-<p class="fine" data-ar="ادخل بالاسم فقط — سيُحفظ تقدمك وإجاباتك بهذا الاسم." data-en="Enter with your name only — your progress and answers are saved under this name.">ادخل بالاسم فقط — سيُحفظ تقدمك وإجاباتك بهذا الاسم.</p>
-</div>
-<div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-card"><span>ENT</span><b>2,684</b><small data-ar="سؤالًا موثقًا" data-en="verified questions">سؤالًا موثقًا</small></div></div>
-</section>
-<section id="dashboard" class="hidden">
-<div class="section-head"><div><span class="eyebrow">YOUR LEARNING SPACE</span><h2 data-ar="اختر التخصص" data-en="Choose a specialty">اختر التخصص</h2></div></div>
-<div id="specialties" class="specialty-grid"></div>
-<div class="panel progress-panel"><div class="section-head compact"><div><h3 data-ar="ملخص تقدمك" data-en="Your progress">ملخص تقدمك</h3></div></div><div id="progressSummary"></div></div>
-</section>
-<section id="quiz" class="hidden">
-<div class="quiz-top"><button id="backBtn" class="ghost" data-ar="← التخصصات" data-en="← Specialties">← التخصصات</button><div id="quizTitle"></div><div id="quizProgressText"></div></div>
-<div class="progress-track"><div id="quizProgressBar"></div></div>
-<div id="questionCard" class="panel"></div>
-</section>
-<div id="toast" class="toast hidden" role="status"></div>
+<main id="home">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">ENT FELLOWSHIP QUESTION BANK</p>
+      <h1>Practice <span>•</span> Learn <span>•</span><br>Assess <span>•</span> Improve</h1>
+      <p class="hero-sub">Master Otolaryngology — Head &amp; Neck Surgery with a structured, specialty-based question bank. Your progress is saved automatically by name.</p>
+      <div id="loginCard" class="login-card">
+        <label for="nameInput">اكتب اسمك للبدء أو لاسترجاع تقدمك</label>
+        <div class="login-row">
+          <input id="nameInput" type="text" placeholder="Your name / اسمك" autocomplete="name">
+          <button id="startBtn" class="btn btn-teal" type="button">▶ Start Practice</button>
+        </div>
+        <p id="loginMsg" class="msg"></p>
+      </div>
+      <div class="hero-buttons">
+        <a href="#specialties" class="btn btn-ghost">Browse Question Bank</a>
+        <a href="#performance" class="btn btn-ghost">My Performance</a>
+      </div>
+    </div>
+    <div class="hero-media">
+      <img src="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=80" alt="ENT medical practice" onerror="this.style.display='none'">
+      <div class="hero-badge"><strong id="heroTotal">2,684</strong><span>Practice Questions</span></div>
+      <div class="hero-icons">👂 👃 🗣️ 🧠</div>
+    </div>
+  </section>
+  <section class="stats" aria-label="Platform statistics">
+    <article class="stat-card"><span class="stat-icon teal">❓</span><div><strong id="statTotal">2,684</strong><span>Total Questions</span></div></article>
+    <article class="stat-card"><span class="stat-icon blue">🩺</span><div><strong id="statSpecialties">8</strong><span>Specialties</span></div></article>
+    <article class="stat-card"><span class="stat-icon green">✅</span><div><strong id="statSolved">0</strong><span>Questions Solved</span></div></article>
+    <article class="stat-card"><span class="stat-icon orange">🎯</span><div><strong id="statAccuracy">—</strong><span>Your Accuracy</span></div></article>
+  </section>
+  <section id="dashboard" class="section hidden">
+    <div class="section-head">
+      <div><p class="eyebrow dark">DASHBOARD</p><h2 id="welcomeTitle">Welcome</h2></div>
+      <button id="saveExitBtn2" class="btn btn-navy" type="button">💾 حفظ وخروج</button>
+    </div>
+    <div id="progressSummary" class="summary-grid"></div>
+    <div class="dashboard-grid">
+      <article class="panel"><h3>📈 تقدم كل تخصص</h3><div id="specialtyProgress"></div></article>
+      <article class="panel"><h3>🎯 ركّز على</h3><div id="focusAreas"></div><h3 class="panel-sub">❌ أضعف الموضوعات</h3><div id="weakTopics"></div></article>
+    </div>
+  </section>
+  <section id="specialties" class="section">
+    <div class="section-head">
+      <div><p class="eyebrow dark">QUESTION BANK</p><h2>Practice by Specialty</h2></div>
+      <p id="specialtyMsg" class="msg dark-msg">Enter your name above to load live counts and your progress.</p>
+    </div>
+    <div id="specialtyGrid" class="specialty-grid"></div>
+  </section>
+  <section id="quiz" class="section hidden">
+    <div class="quiz-card">
+      <div class="quiz-top">
+        <button id="backBtn" class="btn btn-light" type="button">← Dashboard</button>
+        <strong id="quizTitle"></strong>
+        <span id="quizCounter" class="counter"></span>
+      </div>
+      <div class="progress-track"><div id="quizProgress" class="progress-fill"></div></div>
+      <p id="questionMeta" class="question-meta"></p>
+      <h2 id="questionText" class="question-text"></h2>
+      <div id="options" class="options"></div>
+      <div id="feedback" class="feedback hidden"></div>
+      <div class="quiz-actions">
+        <button id="saveExitBtn3" class="btn btn-light" type="button">💾 حفظ وخروج</button>
+        <button id="nextBtn" class="btn btn-teal hidden" type="button">السؤال التالي ←</button>
+      </div>
+      <p id="quizMsg" class="msg dark-msg"></p>
+    </div>
+  </section>
+  <section id="performance" class="section performance-strip">
+    <img src="https://images.unsplash.com/photo-1551601651-2a8555f1a136?auto=format&fit=crop&w=1200&q=80" alt="Surgical team" onerror="this.style.display='none'">
+    <div><p class="eyebrow">PERFORMANCE</p><h2>Every answer is saved automatically</h2><p>حلّك بيتحفظ أول بأول بالاسم في الشيت. اخرج بزر «حفظ وخروج» وارجع بنفس الاسم هتلاقي تقدمك وتكمل من حيث وقفت، من غير تكرار الأسئلة المحلولة.</p></div>
+  </section>
+  <section id="resources" class="section resources">
+    <h2>Resources</h2>
+    <div class="resource-grid">
+      <article>👂<strong>Otology</strong><span>Hearing, balance &amp; temporal bone</span></article>
+      <article>👃<strong>Rhinology</strong><span>Nose, sinuses &amp; allergy</span></article>
+      <article>🗣️<strong>Laryngology</strong><span>Voice, airway &amp; swallowing</span></article>
+      <article>🧑‍⚕️<strong>Head &amp; Neck</strong><span>Oncology &amp; reconstructive surgery</span></article>
+    </div>
+  </section>
 </main>
-<footer>ENT Fellowship Platform</footer>
-<script src="app.js?v=20261225bc"></script>
+<footer>ENT Fellowship Platform — Practice • Learn • Assess • Improve</footer>
+<script src="app.js?v=20261225redesign1"></script>
 </body>
 </html>
