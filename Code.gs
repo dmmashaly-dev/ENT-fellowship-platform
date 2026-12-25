@@ -1,8 +1,15 @@
 function doGet(e) {
-  if (e && e.parameter && e.parameter.bridge === '1') {
-    var origin = PropertiesService.getScriptProperties().getProperty('BRIDGE_ALLOWED_ORIGIN') || '';
-    var html = HtmlService.createHtmlOutputFromFile('Bridge').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-    return html.setContent(html.getContent().replace('%%ALLOWED_PARENT_ORIGIN%%', origin));
+  var params = (e && e.parameter) || {};
+  if (params.callback) {
+    var out;
+    try {
+      var payload = params.payload ? JSON.parse(params.payload) : {};
+      out = {ok:true, result:api({action:params.action, payload:payload})};
+    } catch (err) {
+      out = {ok:false, error:String(err && err.message ? err.message : err)};
+    }
+    var cb = String(params.callback).replace(/[^A-Za-z0-9_]/g, '');
+    return ContentService.createTextOutput(cb + '(' + JSON.stringify(out) + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(JSON.stringify({service:'ENT Fellowship API',status:'ok'})).setMimeType(ContentService.MimeType.JSON);
 }
