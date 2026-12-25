@@ -229,3 +229,62 @@ function progressSummary_(key) {
     weakest_topics:topics
   };
 }
+function answeredIds_(key) {
+  var sh = sheet_('Student_Answers');
+  var last = sh.getLastRow();
+  var ids = {};
+  if (last > 1) {
+    sh.getRange(2, 2, last - 1, 2).getValues().forEach(function(r) {
+      if (String(r[0]).toLowerCase() === key) ids[String(r[1])] = true;
+    });
+  }
+  return ids;
+}
+function getQuestions_(specialtyId, limit, offset, key) {
+  var done = key ? answeredIds_(key) : {};
+  var sh = sheet_('Questions');
+  var last = sh.getLastRow();
+  var values = sh.getRange(2, 1, last - 1, 11).getValues();
+  var matched = [];
+  values.forEach(function(r) {
+    var status = String(r[9] || '').toLowerCase();
+    if (String(r[1]) !== specialtyId) return;
+    if (!truthy_(r[10])) return;
+    if (status.indexOf('key_doubt') >= 0 || status.indexOf('low_confidence') >= 0) return;
+    if (done[String(r[0])]) return;
+    matched.push(r);
+  });
+  var slice = matched.slice(offset, offset + limit);
+  return {
+    total:matched.length,
+    offset:offset,
+    questions:slice.map(function(r) {
+      return {
+        question_id:String(r[0]),
+        specialty_id:String(r[1]),
+        question_text:String(r[2] || ''),
+        options:parseOptions_(r[3]),
+        topic:String(r[6] || ''),
+        image_urls:String(r[8] || '')
+      };
+    })
+  };
+}
+function api(req) {
+  if (!req || !req.action) throw new Error('Invalid request');
+  var p = req.payload || req;
+  var user = userFromName_(p.name);
+  switch (req.action) {
+    case 'bootstrap':
+      touchStudent_(user);
+      return {user:user, specialties:getSpecialties_(), progress:progressSummary_(user.key)};
+    case 'getQuestions':
+      return getQuestions_(String(p.specialty_id || p.specialtyId || ''), Math.min(Number(p.limit || 20), 50), Math.max(Number(p.offset || 0), 0), user.key);
+    case 'submitAnswer':
+      return submitAnswer_(user, p);
+    case 'progressSummary':
+      return progressSummary_(user.key);
+    default:
+      throw new Error('Unknown action');
+  }
+}
