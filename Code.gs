@@ -173,3 +173,59 @@ function progressSummary_(key) {
   }
   return {answered:answered, correct:correct, accuracy:answered ? Math.round(correct * 100 / answered) : 0};
 }
+function progressSummary_(key) {
+  var ash = sheet_('Student_Answers');
+  var alast = ash.getLastRow();
+  var answers = [];
+  if (alast > 1) {
+    ash.getRange(2, 2, alast - 1, 4).getValues().forEach(function(r) {
+      if (String(r[0]).toLowerCase() === key) answers.push({question_id:String(r[1]), correct:truthy_(r[3])});
+    });
+  }
+  var answered = answers.length;
+  var correct = answers.filter(function(a) { return a.correct; }).length;
+  var bySpecialty = {}, byTopic = {};
+  if (answered) {
+    var qsh = sheet_('Questions');
+    var qlast = qsh.getLastRow();
+    var qmap = {};
+    qsh.getRange(2, 1, qlast - 1, 7).getValues().forEach(function(r) {
+      qmap[String(r[0])] = {specialty_id:String(r[1]), topic:String(r[6] || '')};
+    });
+    var seen = {};
+    answers.forEach(function(a) {
+      var q = qmap[a.question_id];
+      if (!q) return;
+      if (!bySpecialty[q.specialty_id]) bySpecialty[q.specialty_id] = {specialty_id:q.specialty_id, answered:0, correct:0, unique:0};
+      var s = bySpecialty[q.specialty_id];
+      s.answered++;
+      if (a.correct) s.correct++;
+      if (!seen[a.question_id]) { seen[a.question_id] = true; s.unique++; }
+      if (q.topic) {
+        if (!byTopic[q.topic]) byTopic[q.topic] = {topic:q.topic, specialty_id:q.specialty_id, answered:0, correct:0};
+        byTopic[q.topic].answered++;
+        if (a.correct) byTopic[q.topic].correct++;
+      }
+    });
+  }
+  var specialties = Object.values(bySpecialty).map(function(s) {
+    s.accuracy = s.answered ? Math.round(s.correct * 100 / s.answered) : 0;
+    s.mistakes = s.answered - s.correct;
+    return s;
+  });
+  var topics = Object.values(byTopic).map(function(x) {
+    x.accuracy = x.answered ? Math.round(x.correct * 100 / x.answered) : 0;
+    x.mistakes = x.answered - x.correct;
+    return x;
+  }).filter(function(x) { return x.mistakes > 0; })
+    .sort(function(a, b) { return a.accuracy - b.accuracy || b.mistakes - a.mistakes; })
+    .slice(0, 8);
+  return {
+    answered:answered,
+    correct:correct,
+    mistakes:answered - correct,
+    accuracy:answered ? Math.round(correct * 100 / answered) : 0,
+    by_specialty:specialties,
+    weakest_topics:topics
+  };
+}
