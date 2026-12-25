@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>منصة زمالة الأنف والأذن والحنجرة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/"><span class="brand-mark">ENT</span><span><b data-ar="منصة زمالة الأنف والأذن والحنجرة" data-en="ENT Fellowship Platform">منصة زمالة الأنف والأذن والحنجرة</b><small>SMART QUESTION BANK</small></span></a>
+    <div class="top-actions"><button id="langBtn" class="ghost">English</button><span id="userChip" class="user-chip hidden"></span></div>
+  </header>
+  <main id="app" class="container">
+    <section id="welcome" class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow">ENT FELLOWSHIP • QUESTION BANK</span>
+        <h1 data-ar="تدرّب بذكاء، واستعد بثقة." data-en="Practice smarter. Prepare with confidence.">تدرّب بذكاء، واستعد بثقة.</h1>
+        <p data-ar="بنك أسئلة منظم حسب التخصص، مع متابعة تقدمك وتحليل الموضوعات التي تحتاج إلى مراجعة." data-en="A specialty-based question bank with progress tracking and focused review recommendations.">بنك أسئلة منظم حسب التخصص، مع متابعة تقدمك وتحليل الموضوعات التي تحتاج إلى مراجعة.</p>
+        <div id="googleButton"></div>
+        <p class="fine" data-ar="سجّل الدخول بحساب Google للبدء وحفظ تقدمك." data-en="Sign in with Google to start and save your progress.">سجّل الدخول بحساب Google للبدء وحفظ تقدمك.</p>
+      </div>
+      <div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ent-symbol"><span>ENT</span><b>耳</b><small>LEARN • PRACTICE • IMPROVE</small></div></div>
+    </section>
+    <section id="dashboard" class="hidden">
+      <div class="section-head"><div><span class="eyebrow">YOUR LEARNING SPACE</span><h2 data-ar="اختر التخصص وابدأ التدريب" data-en="Choose a specialty and start practicing">اختر التخصص وابدأ التدريب</h2></div><p id="welcomeName"></p></div>
+      <div id="specialties" class="specialty-grid"></div>
+      <div class="panel progress-panel"><div class="section-head compact"><div><h3 data-ar="ملخص تقدمك" data-en="Your progress overview">ملخص تقدمك</h3><p data-ar="يتحدث الملخص بعد حفظ إجاباتك." data-en="Updated as your answers are saved.">يتحدث الملخص بعد حفظ إجاباتك.</p></div></div><div id="summaryStats" class="stats-grid"></div></div>
+    </section>
+    <section id="quiz" class="hidden">
+      <div class="quiz-top"><button id="backBtn" class="ghost" data-ar="← التخصصات" data-en="← Specialties">← التخصصات</button><span id="quizSpecialty" class="eyebrow"></span><span id="remaining" class="remaining"></span></div>
+      <div class="progress-track"><div id="progressFill"></div></div>
+      <article class="question-card">
+        <div class="question-meta"><span id="questionCounter"></span><span id="sourceRef"></span></div>
+        <h2 id="questionText"></h2>
+        <div id="questionImages" class="question-images"></div>
+        <div id="options" class="options"></div>
+        <div id="feedback" class="feedback hidden"></div>
+        <div class="quiz-controls"><button id="prevBtn" class="secondary" data-ar="السابق" data-en="Previous">السابق</button><button id="nextBtn" class="primary" data-ar="التالي" data-en="Next">التالي</button></div>
+      </article>
+    </section>
+    <section id="results" class="hidden">
+      <div class="result-hero"><span class="eyebrow">SESSION SUMMARY</span><h2 data-ar="أحسنت! انتهت جلسة التدريب" data-en="Well done! Practice session completed">أحسنت! انتهت جلسة التدريب</h2><div id="scoreRing" class="score-ring"><strong id="scoreValue">0%</strong></div><p id="scoreCaption"></p></div>
+      <div id="weakAreas" class="panel"></div><div id="wrongAnswers" class="panel"></div><button id="homeBtn" class="primary" data-ar="العودة للتخصصات" data-en="Back to specialties">العودة للتخصصات</button>
+    </section>
+    <section id="admin" class="hidden">
+      <div class="section-head"><div><span class="eyebrow">RESTRICTED VIEW</span><h2 data-ar="متابعة المستخدمين" data-en="User monitoring">متابعة المستخدمين</h2></div><span class="secure-label">ADMIN ONLY</span></div>
+      <div id="adminStats" class="stats-grid"></div><div id="adminTable" class="panel table-wrap"></div>
+    </section>
+    <div id="loading" class="loading hidden"><span class="spinner"></span><span data-ar="جارٍ تحميل البيانات..." data-en="Loading data...">جارٍ تحميل البيانات...</span></div>
+    <div id="errorBox" class="error-box hidden"></div>
+  </main>
+  <footer><span>ENT FELLOWSHIP • SMART QUESTION BANK</span><span>Educational practice platform</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>
