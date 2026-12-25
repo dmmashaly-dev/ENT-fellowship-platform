@@ -9,35 +9,160 @@ function doGet(e) {
 
 function api(req) {
   if (!req || !req.action) throw new Error('Invalid request');
-  var user = verifyGoogleToken_(req.token);
-  touchStudent_(user);
+  var p = req.payload || req;
+  var user = userFromName_(p.name);
   switch (req.action) {
-    case 'bootstrap': return {user:user, specialties:getSpecialties_()};
-    case 'getQuestions': return {questions:getQuestions_(String(req.specialtyId || ''), Math.min(Number(req.limit || 50), 100))};
-    case 'submitAnswer': return submitAnswer_(user, req);
-    case 'progressSummary': return progressSummary_(user.email);
-    case 'adminStats': requireAdmin_(user.email); return adminStats_();
-    default: throw new Error('Unknown action');
+    case 'bootstrap':
+      touchStudent_(user);
+      return {user:user, specialties:getSpecialties_(), progress:progressSummary_(user.key)};
+    case 'getQuestions':
+      return getQuestions_(String(p.specialty_id || p.specialtyId || ''), Math.min(Number(p.limit || 20), 50), Math.max(Number(p.offset || 0), 0));
+    case 'submitAnswer':
+      return submitAnswer_(user, p);
+    case 'progressSummary':
+      return progressSummary_(user.key);
+    default:
+      throw new Error('Unknown action');
   }
 }
 
-function verifyGoogleToken_(token) {
-  if (!token) throw new Error('Google sign-in required');
-  var url = 'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token);
-  var res = UrlFetchApp.fetch(url, {muteHttpExceptions:true});
-  var data = JSON.parse(res.getContentText() || '{}');
-  var expected = PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID');
-  if (res.getResponseCode() !== 200 || data.aud !== expected || data.email_verified !== 'true') throw new Error('Google token validation failed');
-  return {email:String(data.email || '').toLowerCase(), name:data.name || data.given_name || '', picture:data.picture || ''};
+function userFromName_(name) {
+  var clean = String(name || '').trim().replace(/\s+/g, ' ');
+  if (clean.length < 2) throw new Error('Name is required');
+  return {name:clean, key:'name:' + clean.toLowerCase()};
 }
-function ss_(){var id=PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');if(!id)throw new Error('SPREADSHEET_ID is missing');return SpreadsheetApp.openById(id);}
-function rows_(name){var sh=ss_().getSheetByName(name);if(!sh)throw new Error('Missing sheet: '+name);var v=sh.getDataRange().getValues();if(v.length<2)return [];var h=v.shift().map(String);return v.filter(r=>r.some(x=>x!=='')).map(r=>{var o={};h.forEach((k,i)=>o[k]=r[i]);return o;});}
-function getSpecialties_(){var qs=rows_('Questions').filter(q=>String(q.active).toLowerCase()!=='false');var map={};rows_('Specialties').filter(s=>String(s.active).toLowerCase()!=='false').forEach(s=>map[s.specialty_id]={specialty_id:String(s.specialty_id),name_en:s.name_en,name_ar:s.name_ar,question_count:0});qs.forEach(q=>{if(map[String(q.specialty_id)])map[String(q.specialty_id)].question_count++;});return Object.keys(map).map(k=>map[k]).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));}
-function getQuestions_(specialtyId, limit){var qs=rows_('Questions').filter(q=>String(q.specialty_id)===specialtyId && String(q.active).toLowerCase()==='true' && String(q.answer_status).toLowerCase()==='verified');shuffle_(qs);return qs.slice(0,limit).map(q=>({question_id:String(q.question_id),question_text:String(q.question_text||''),options_json:String(q.options_json||'[]'),correct_option:String(q.correct_option||''),explanation:String(q.explanation||''),topic:String(q.topic||''),source_page:q.source_page||'',image_urls:parseArray_(q.image_urls)}));}
-function parseArray_(v){if(!v)return [];try{return Array.isArray(v)?v:JSON.parse(String(v));}catch(e){return String(v).split(',').map(s=>s.trim()).filter(Boolean);}}
-function shuffle_(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}}
-function touchStudent_(u){var sh=ss_().getSheetByName('Students');if(!sh)throw new Error('Missing Students sheet');var data=sh.getDataRange().getValues(),h=data[0].map(String),ix=h.indexOf('email'),found=-1;for(var i=1;i<data.length;i++)if(String(data[i][ix]).toLowerCase()===u.email){found=i+1;break;}var now=new Date();if(found<0){sh.appendRow([u.email,u.name,u.picture,now,now,true]);}else{var ni=h.indexOf('name'),pi=h.indexOf('picture'),li=h.indexOf('last_seen');if(ni>=0)sh.getRange(found,ni+1).setValue(u.name);if(pi>=0)sh.getRange(found,pi+1).setValue(u.picture);if(li>=0)sh.getRange(found,li+1).setValue(now);}}
-function submitAnswer_(u,req){var qid=String(req.questionId||''),sel=String(req.selectedOption||'').toUpperCase();var q=rows_('Questions').find(x=>String(x.question_id)===qid);if(!q)throw new Error('Question not found');var correct=String(q.correct_option||'').toUpperCase()===sel;var sh=ss_().getSheetByName('Student_Answers');sh.appendRow([Utilities.getUuid(),u.email,qid,sel,correct,new Date(),String(req.sessionId||'')]);return {saved:true,isCorrect:correct};}
-function progressSummary_(email){var a=rows_('Student_Answers').filter(x=>String(x.email).toLowerCase()===email);var c=a.filter(x=>x.is_correct===true||String(x.is_correct).toLowerCase()==='true').length;return {attempted:a.length,correct:c,accuracy:a.length?Math.round(c/a.length*100):0};}
-function requireAdmin_(email){var prop=(PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS')||'').toLowerCase().split(',').map(x=>x.trim());var sheet=rows_('Admins').filter(x=>String(x.active).toLowerCase()!=='false').map(x=>String(x.email).toLowerCase());if(prop.indexOf(email)<0&&sheet.indexOf(email)<0)throw new Error('Admin access denied');}
-function adminStats_(){var students=rows_('Students'),answers=rows_('Student_Answers'),now=Date.now(),active=students.filter(s=>s.last_seen&&now-new Date(s.last_seen).getTime()<7*86400000).length;var out=students.map(s=>{var a=answers.filter(x=>String(x.email).toLowerCase()===String(s.email).toLowerCase());return {email:s.email,name:s.name,attempted:a.length,correct:a.filter(x=>x.is_correct===true||String(x.is_correct).toLowerCase()==='true').length,last_activity:s.last_seen ? Utilities.formatDate(new Date(s.last_seen), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : ''};});return {users:students.length,active:active,answers:answers.length,students:out};}
+
+function ss_() {
+  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!id) throw new Error('SPREADSHEET_ID is not configured');
+  return SpreadsheetApp.openById(id);
+}
+
+function sheet_(name) {
+  var sh = ss_().getSheetByName(name);
+  if (!sh) throw new Error('Missing sheet: ' + name);
+  return sh;
+}
+
+function truthy_(v) {
+  return v === true || String(v).toLowerCase() === 'true' || String(v) === '1';
+}
+
+function usableStatus_(v) {
+  var s = String(v || '').toLowerCase();
+  return s.indexOf('key_doubt') === -1 && s.indexOf('low_confidence') === -1;
+}
+
+function getSpecialties_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('specialties_v2');
+  if (hit) return JSON.parse(hit);
+  var qsh = sheet_('Questions');
+  var last = qsh.getLastRow();
+  var counts = {};
+  if (last > 1) {
+    var cols = qsh.getRange(2, 2, last - 1, 10).getValues();
+    cols.forEach(function(r) {
+      var specialtyId = String(r[0] || '');
+      if (specialtyId && truthy_(r[9]) && usableStatus_(r[8])) counts[specialtyId] = (counts[specialtyId] || 0) + 1;
+    });
+  }
+  var values = sheet_('Specialties').getDataRange().getValues();
+  var out = values.slice(1)
+    .filter(function(r) { return r[0] && truthy_(r[3]); })
+    .sort(function(a, b) { return Number(a[4] || 0) - Number(b[4] || 0); })
+    .map(function(r) {
+      return {specialty_id:String(r[0]), name_en:String(r[1] || ''), name_ar:String(r[2] || ''), question_count:counts[String(r[0])] || 0};
+    });
+  cache.put('specialties_v2', JSON.stringify(out), 600);
+  return out;
+}
+
+function parseOptions_(value) {
+  try {
+    var parsed = JSON.parse(String(value || '[]'));
+    if (Array.isArray(parsed)) {
+      return parsed.map(function(o, i) {
+        if (typeof o === 'string') return {key:String.fromCharCode(65 + i), text:o};
+        return {key:String(o.key || String.fromCharCode(65 + i)), text:String(o.text || o.label || '')};
+      });
+    }
+    if (parsed && typeof parsed === 'object') {
+      return Object.keys(parsed).sort().map(function(k) { return {key:k, text:String(parsed[k])}; });
+    }
+  } catch (e) {}
+  return [];
+}
+
+function getQuestions_(specialtyId, limit, offset) {
+  var sh = sheet_('Questions');
+  var last = sh.getLastRow();
+  if (last < 2) return {questions:[], total:0};
+  var values = sh.getRange(2, 1, last - 1, 11).getValues();
+  var matched = [];
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    if (!truthy_(r[10]) || !usableStatus_(r[9])) continue;
+    if (specialtyId && String(r[1]) !== specialtyId) continue;
+    matched.push(r);
+  }
+  var page = matched.slice(offset, offset + limit).map(function(r) {
+    return {
+      question_id:String(r[0]),
+      specialty_id:String(r[1]),
+      question_text:String(r[2] || ''),
+      options:parseOptions_(r[3]),
+      topic:String(r[6] || ''),
+      source_page:String(r[7] || ''),
+      image_urls:String(r[8] || '').split(/[,\n]/).map(function(s) { return s.trim(); }).filter(Boolean)
+    };
+  });
+  return {questions:page, total:matched.length};
+}
+
+function touchStudent_(user) {
+  var sh = sheet_('Students');
+  var last = sh.getLastRow();
+  var now = new Date();
+  if (last > 1) {
+    var keys = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < keys.length; i++) {
+      if (String(keys[i][0]).toLowerCase() === user.key) {
+        sh.getRange(i + 2, 2).setValue(user.name);
+        sh.getRange(i + 2, 5).setValue(now);
+        return;
+      }
+    }
+  }
+  sh.appendRow([user.key, user.name, '', now, now, true]);
+}
+
+function submitAnswer_(user, p) {
+  var questionId = String(p.question_id || p.questionId || '');
+  var selected = String(p.selected_option || p.selectedOption || '');
+  var sh = sheet_('Questions');
+  var finder = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 1).createTextFinder(questionId).matchEntireCell(true);
+  var cell = finder.findNext();
+  if (!cell) throw new Error('Question not found');
+  var row = sh.getRange(cell.getRow(), 1, 1, 11).getValues()[0];
+  var correct = String(row[4] || '');
+  var isCorrect = selected === correct;
+  sheet_('Student_Answers').appendRow([Utilities.getUuid(), user.key, questionId, selected, isCorrect, new Date(), String(p.session_id || user.name)]);
+  return {question_id:questionId, selected_option:selected, correct_option:correct, is_correct:isCorrect, explanation:String(row[5] || '')};
+}
+
+function progressSummary_(key) {
+  var sh = sheet_('Student_Answers');
+  var last = sh.getLastRow();
+  var answered = 0, correct = 0;
+  if (last > 1) {
+    var values = sh.getRange(2, 2, last - 1, 4).getValues();
+    values.forEach(function(r) {
+      if (String(r[0]).toLowerCase() === key) {
+        answered++;
+        if (truthy_(r[3])) correct++;
+      }
+    });
+  }
+  return {answered:answered, correct:correct, accuracy:answered ? Math.round(correct * 100 / answered) : 0};
+}
