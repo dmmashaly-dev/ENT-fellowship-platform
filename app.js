@@ -1,44 +1,26 @@
 (()=>{
 const cfg=window.ENT_CONFIG||{};
-const state={lang:cfg.DEFAULT_LANGUAGE||"ar",name:localStorage.getItem("ent_name")||"",specialties:[],questions:[],index:0,specialty:null,offset:0,total:0,answered:0};
+const state={lang:cfg.DEFAULT_LANGUAGE||"ar",name:localStorage.getItem("ent_name")||"",specialties:[],questions:[],index:0,specialty:null,offset:0,total:0};
 const $=id=>document.getElementById(id);
-let bridgeFrame=null,bridgeReady=false,pending=new Map(),callId=0;
+let callId=0;
 const t=(ar,en)=>state.lang==="ar"?ar:en;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(msg){const el=$("toast");el.textContent=msg;el.classList.remove("hidden");setTimeout(()=>el.classList.add("hidden"),6000);}
 function show(id){["welcome","dashboard","quiz"].forEach(x=>$(x).classList.toggle("hidden",x!==id));window.scrollTo({top:0,behavior:"smooth"});}
 function setLanguage(lang){state.lang=lang;document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";$("langBtn").textContent=lang==="ar"?"English":"العربية";document.querySelectorAll("[data-ar]").forEach(el=>el.textContent=el.dataset[lang]);$("nameInput").placeholder=t("اكتب اسمك للبدء","Enter your name to start");$("startBtn").textContent=t("ابدأ","Start");if(state.specialties.length)renderSpecialties();}
 $("langBtn").addEventListener("click",()=>setLanguage(state.lang==="ar"?"en":"ar"));
-function ensureBridge(){
-  if(bridgeFrame)return;
-  bridgeFrame=document.createElement("iframe");
-  bridgeFrame.title="Apps Script bridge";bridgeFrame.style.display="none";
-  bridgeFrame.onload=()=>{bridgeReady=true;};
-  bridgeFrame.src=cfg.API_URL+"?bridge=1";
-  document.body.appendChild(bridgeFrame);
-}
-window.addEventListener("message",ev=>{
-  if(!bridgeFrame||ev.source!==bridgeFrame.contentWindow||!ev.data)return;
-  if(ev.data.channel==="ENT_BRIDGE_READY"){bridgeReady=true;return;}
-  if(ev.data.channel!=="ENT_BRIDGE_RESULT")return;
-  const item=pending.get(ev.data.id);if(!item)return;
-  pending.delete(ev.data.id);
-  ev.data.ok?item.resolve(ev.data.data):item.reject(new Error(ev.data.error||"Server error"));
-});
 function api(action,payload={}){
   return new Promise((resolve,reject)=>{
     if(!cfg.API_URL||cfg.API_URL.includes("YOUR_"))return reject(new Error(t("يرجى إعداد رابط Apps Script في config.js","Configure the Apps Script URL in config.js")));
-    ensureBridge();
-    const id=++callId;pending.set(id,{resolve,reject});
-    const request={action,payload:{...payload,name:state.name}};
-    let tries=0;
-    const send=()=>{
-      if(!pending.has(id))return;
-      try{bridgeFrame.contentWindow.postMessage({channel:"ENT_BRIDGE_REQUEST",id,request},"*");}catch(e){}
-      if(++tries<6)setTimeout(send,2500);
-    };
-    send();
-    setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(new Error(t("الاتصال بطيء. تحقق من الإنترنت ثم حاول مرة أخرى.","Connection is slow. Check your internet and try again.")));}},90000);
+    const cb="entCb"+(++callId)+"_"+Date.now();
+    const script=document.createElement("script");
+    const timer=setTimeout(()=>{cleanup();reject(new Error(t("الاتصال بطيء. تحقق من الإنترنت ثم حاول مرة أخرى.","Connection is slow. Check your internet and try again.")));},90000);
+    function cleanup(){clearTimeout(timer);delete window[cb];script.remove();}
+    window[cb]=data=>{cleanup();data&&data.ok?resolve(data.result):reject(new Error((data&&data.error)||"Server error"));};
+    script.onerror=()=>{cleanup();reject(new Error(t("تعذر الاتصال بالخادم. حاول مرة أخرى.","Could not reach the server. Try again.")));};
+    const params=new URLSearchParams({action,payload:JSON.stringify({...payload,name:state.name}),callback:cb});
+    script.src=cfg.API_URL+"?"+params.toString();
+    document.body.appendChild(script);
   });
 }
 async function loadDashboard(){
@@ -51,6 +33,7 @@ async function loadDashboard(){
     renderSpecialties();renderProgress(data.progress);
   }catch(e){
     $("specialties").innerHTML="<div class='panel'>"+esc(e.message)+" <button class='ghost' onclick='location.reload()'>"+t("إعادة المحاولة","Retry")+"</button></div>";
+    $("progressSummary").textContent="—";
   }
 }
 function renderSpecialties(){
@@ -124,9 +107,8 @@ function enterApp(){
   $("userChip").textContent=state.name;
   $("userChip").classList.remove("hidden");
   $("logoutBtn").classList.remove("hidden");
-  ensureBridge();
   loadDashboard();
 }
 setLanguage(state.lang);
-if(state.name){$("nameInput").value=state.name;enterApp();}else{ensureBridge();show("welcome");}
+if(state.name){$("nameInput").value=state.name;enterApp();}else{show("welcome");}
 })();
