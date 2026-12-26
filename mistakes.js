@@ -75,18 +75,18 @@
         '</div>' +
       '</div>';
     var dash = $('dashboard');
-    var grid = $('specialtiesGrid');
+    var grid = dash ? dash.querySelector('.dashboard-grid') : null;
     if (dash && grid) dash.insertBefore(panel, grid);
     else if (dash) dash.appendChild(panel);
     $('mistakesReviewBtn').addEventListener('click', function () { startReview('current'); });
     $('mistakesCorrectedBtn').addEventListener('click', function () { startReview('corrected'); });
 
-    var actions = document.querySelector('.top-actions');
+    var actions = document.querySelector('.header-actions');
     if (actions && !$('mistakesHeaderBtn')) {
       var hb = document.createElement('button');
       hb.type = 'button';
       hb.id = 'mistakesHeaderBtn';
-      hb.className = 'btn secondary hidden';
+      hb.className = 'btn btn-outline-light hidden';
       hb.textContent = 'مراجعة الأخطاء';
       hb.addEventListener('click', function () {
         if (data.current.length) startReview('current');
@@ -163,7 +163,7 @@
     var qs = (list === 'corrected' ? data.corrected : data.current).slice();
     if (!qs.length) return;
     review = { active: true, list: list, questions: qs, idx: 0, answered: false };
-    $('login').classList.add('hidden');
+    var lc = $('loginCard'); if (lc) lc.classList.add('hidden');
     $('dashboard').classList.add('hidden');
     $('quiz').classList.remove('hidden');
     $('quizTitle').textContent = list === 'corrected' ? 'تم تصحيحها / للمراجعة' : 'مراجعة الأخطاء';
@@ -182,7 +182,7 @@
   function renderQuestion() {
     var q = review.questions[review.idx];
     review.answered = false;
-    $('quizMsg').textContent = 'سؤال ' + (review.idx + 1) + ' من ' + review.questions.length +
+    $('quizCounter').textContent = (review.idx + 1) + ' / ' + review.questions.length; var ofb = $('feedback'); if (ofb) { ofb.classList.add('hidden'); ofb.innerHTML = ''; } $('questionMeta').textContent = q.topic || ''; $('quizMsg').textContent = 'سؤال ' + (review.idx + 1) + ' من ' + review.questions.length +
       (q.topic ? ' • ' + q.topic : '');
     $('questionText').textContent = q.question_text || '';
     var fb = feedbackBox();
