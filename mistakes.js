@@ -26,7 +26,7 @@
       function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
       window[cb] = function (res) {
         cleanup();
-        if (res && res.ok) resolve(res.data);
+        if (res && res.ok) resolve(res.result || res.data);
         else reject(new Error((res && res.error) || 'API error'));
       };
       script.onerror = function () { cleanup(); reject(new Error('network')); };
@@ -143,7 +143,7 @@
 
   function optionEntries(q) {
     var o = q.options;
-    if (Array.isArray(o)) return o.map(function (t, i) { return ['ABCD'[i] || String(i + 1), t]; });
+    if (Array.isArray(o)) return o.map(function (t, i) { return (t && typeof t === 'object') ? [t.key, t.text] : ['ABCDE'[i] || String(i + 1), t]; });
     if (o && typeof o === 'object') return Object.keys(o).sort().map(function (k) { return [k, o[k]]; });
     return [];
   }
