@@ -279,13 +279,13 @@
     }, true);
     var save = $('saveExitBtn');
     if (save) save.addEventListener('click', function () { review.active = false; });
-    var dashVisible = false;
+    var dashVisible = false; var ticks = 0;
     setInterval(function () {
       var name = studentName();
       var dash = $('dashboard');
       var visible = !!(dash && !dash.classList.contains('hidden'));
       if (name && name !== loadedFor) refresh(false);
-      else if (visible && !dashVisible && !review.active) refresh(true);
+      else if (!review.active && ((visible && !dashVisible) || (++ticks % 20 === 0))) refresh(true);
       dashVisible = visible;
       var hb = $('mistakesHeaderBtn');
       if (hb) hb.classList.toggle('hidden', !name);
