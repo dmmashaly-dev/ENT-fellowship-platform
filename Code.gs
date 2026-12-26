@@ -288,3 +288,103 @@ function api(req) {
       throw new Error('Unknown action');
   }
 }
+
+// Mistakes review (2026-12-26). Review attempts go to a separate
+// Mistakes_Review sheet so Student_Answers and progress totals are untouched.
+function normalizeLetter_(v) { return String(v == null ? '' : v).trim().toUpperCase().charAt(0); }
+function mistakesReviewSheet_() {
+  var ss = sheet_('Student_Answers').getParent();
+  var sh = ss.getSheetByName('Mistakes_Review');
+  if (!sh) {
+    sh = ss.insertSheet('Mistakes_Review');
+    sh.appendRow(['answer_id','student_key','question_id','selected_option','is_correct','answered_at']);
+  }
+  return sh;
+}
+function getMistakes_(user) {
+  var state = {};
+  var sh = sheet_('Student_Answers');
+  var last = sh.getLastRow();
+  if (last > 1) {
+    sh.getRange(2, 2, last - 1, 4).getValues().forEach(function(r) {
+      if (String(r[0]).toLowerCase() !== user.key) return;
+      var qid = String(r[1] || '');
+      if (!qid) return;
+      var s = state[qid] || (state[qid] = {everWrong:false, lastCorrect:false, attempts:0});
+      var ok = truthy_(r[3]);
+      s.attempts++;
+      if (!ok) s.everWrong = true;
+      s.lastCorrect = ok;
+    });
+  }
+  var rsh = sh.getParent().getSheetByName('Mistakes_Review');
+  if (rsh && rsh.getLastRow() > 1) {
+    rsh.getRange(2, 1, rsh.getLastRow() - 1, 6).getValues().forEach(function(r) {
+      if (String(r[1]).toLowerCase() !== user.key) return;
+      var s = state[String(r[2] || '')];
+      if (!s) return;
+      var ok = truthy_(r[4]);
+      s.attempts++;
+      if (!ok) s.everWrong = true;
+      s.lastCorrect = ok;
+    });
+  }
+  var current = [];
+  var corrected = [];
+  var qsh = sheet_('Questions');
+  var qlast = qsh.getLastRow();
+  if (qlast > 1) {
+    qsh.getRange(2, 1, qlast - 1, 11).getValues().forEach(function(r) {
+      var qid = String(r[0] || '');
+      var s = state[qid];
+      if (!s || !s.everWrong) return;
+      var q = {};
+      q.question_id = qid;
+      q.specialty_id = String(r[1]);
+      q.question_text = String(r[2] || '');
+      q.options = parseOptions_(r[3]);
+      q.topic = String(r[6] || '');
+      q.image_urls = String(r[8] || '');
+      q.attempts = s.attempts;
+      if (s.lastCorrect) corrected.push(q); else current.push(q);
+    });
+  }
+  return {current:current, corrected:corrected, current_count:current.length, corrected_count:corrected.length};
+}
+function submitReviewAnswer_(user, p) {
+  var qid = String(p.question_id || p.questionId || '');
+  var selected = normalizeLetter_(p.selected_option || p.selectedOption || p.selected_answer || '');
+  var sh = sheet_('Questions');
+  var last = sh.getLastRow();
+  var values = sh.getRange(2, 1, last - 1, 11).getValues();
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    if (String(r[0]) !== qid) continue;
+    var correct = normalizeLetter_(r[4]);
+    var isCorrect = selected === correct;
+    mistakesReviewSheet_().appendRow([Utilities.getUuid(), user.key, qid, selected, isCorrect, new Date()]);
+    var after = getMistakes_(user);
+    return {
+      question_id:qid,
+      selected_option:selected,
+      correct_option:correct,
+      is_correct:isCorrect,
+      explanation:String(r[5] || ''),
+      current_count:after.current_count,
+      corrected_count:after.corrected_count
+    };
+  }
+  throw new Error('Question not found: ' + qid);
+}
+function api(req) {
+  if (!req || !req.action) throw new Error('Invalid request');
+  var p = req.payload || req;
+  var user = userFromName_(p.name);
+  if (req.action === 'bootstrap') { touchStudent_(user); return {user:user, specialties:getSpecialties_(), progress:progressSummary_(user.key)}; }
+  if (req.action === 'getQuestions') return getQuestions_(String(p.specialty_id || p.specialtyId || ''), Math.min(Number(p.limit || 20), 50), Number(p.offset || 0), user.key);
+  if (req.action === 'submitAnswer') return submitAnswer_(user, p);
+  if (req.action === 'progressSummary') return progressSummary_(user.key);
+  if (req.action === 'getMistakes') return getMistakes_(user);
+  if (req.action === 'submitReviewAnswer') return submitReviewAnswer_(user, p);
+  throw new Error('Unknown action');
+}
